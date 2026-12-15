@@ -38,5 +38,17 @@ class RoomContentLedger(db: AppDatabase) : ContentLedger {
     suspend fun deleteSelected(fingerprints: Collection<String>): Int =
         if (fingerprints.isEmpty()) 0 else dao.deleteSelected(fingerprints.toList())
 
+    /**
+     * 清掉选中的复制记录，并同步删掉它们在 items 表里的完成记录。
+     * 只删账本不够：copy 模式的「同规则 + 同路径 + 同大小 + 同 mtime 已处理」会继续命中，
+     * 用户清掉记录后同一张图仍然不会重新复制（与清空全部的行为不一致）。
+     */
+    suspend fun deleteSelectedWithHistory(fingerprints: Collection<String>): Int {
+        if (fingerprints.isEmpty()) return 0
+        val list = fingerprints.toList()
+        itemDao.deleteDoneForCopied(list)
+        return dao.deleteSelected(list)
+    }
+
     override suspend fun clear(): Int = dao.clearAll()
 }

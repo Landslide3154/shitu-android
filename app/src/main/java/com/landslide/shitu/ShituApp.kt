@@ -15,6 +15,7 @@ import com.landslide.shitu.core.AppLabel
 import com.landslide.shitu.core.DirProbe
 import com.landslide.shitu.core.FileStability
 import com.landslide.shitu.core.LoopGuard
+import com.landslide.shitu.core.MinuteWindow
 import com.landslide.shitu.core.NamePolicy
 import com.landslide.shitu.core.RunConditions
 import com.landslide.shitu.core.ScanFilter
@@ -91,6 +92,9 @@ class ShituApp : Application() {
 
     /** 「写完就搬」的判定器：跨轮保存每个文件的 size/mtime 观察 */
     private val stability = FileStability()
+
+    /** 「每分钟最多搬 N 张」的跨轮滑动窗口；所有规则、所有轮次共用同一个 */
+    private val minuteWindow = MinuteWindow()
 
     /** 系统媒体库（相册）刚有新增的时间戳——用它兜住"下载到公共目录"的情况 */
     @Volatile private var mediaHintAt = 0L
@@ -398,7 +402,10 @@ class ShituApp : Application() {
     ): Int {
         val backup = BackupIo.decode(text)
         if (restoreSettings) {
-            backup.settings?.let { runCatching { settings.apply(it) } }
+            // 老备份没有模板段：这时保留本机现有模板，不能拿空列表把它们清掉
+            backup.settings?.let {
+                runCatching { settings.apply(it, includeTemplates = backup.templatesIncluded) }
+            }
         }
         if (!restoreRules) return 0
         var n = 0
@@ -452,7 +459,7 @@ class ShituApp : Application() {
                 val last = rule.lastRunAt
                 if (last != null && now - last < rule.intervalMinutes * 60_000L) continue
             }
-            val outcome = runOne(rule, s)
+            val outcome = runOneLocked(rule, s)
             rulesRun++
             moved += outcome.moved
             failed += outcome.failed
@@ -513,7 +520,7 @@ class ShituApp : Application() {
             if (!hot) continue
 
             lastFastRun[rule.id] = now
-            val outcome = runOne(rule, s)
+            val outcome = runOneLocked(rule, s)
             rulesRun++
             moved += outcome.moved
             failed += outcome.failed
@@ -522,8 +529,10 @@ class ShituApp : Application() {
             // 搬完目录 mtime 又变了：对齐基线，避免下一拍又白跑一轮
             runCatching { probe.sync(probeDirs(rule)) { p -> fileBridge.stat(p)?.mtimeMillis } }
 
-            // 看到候选但一个都没搬（多半是文件还在写）→ 过一会儿再看一次
-            if (outcome.moved == 0 && outcome.failed == 0 && outcome.scanned > 0) {
+            // 只有「确实有文件在等稳定期」才过一会儿再看一次。
+            // 不能拿 scanned > 0 当条件：复制模式的源文件永远留着、目录和不符合白名单的文件也会被列出来，
+            // 那样一轮搬完以后会一直每 33 秒重扫整棵源目录。
+            if (outcome.moved == 0 && outcome.failed == 0 && outcome.waiting > 0) {
                 val n = (recheckCount[rule.id] ?: 0) + 1
                 recheckCount[rule.id] = n
                 val base = if (s.settleDetect) {
@@ -566,10 +575,23 @@ class ShituApp : Application() {
         return dirs.toList()
     }
 
-    /** 单个规则跑一轮（"立即运行"按钮与调度共用）。 */
-    suspend fun runOne(rule: RuleEntity, s: Settings? = null): RuleEngine.RunResult {
+    /** 单个规则跑一轮（"立即运行"按钮用）；与后台调度共用 runMutex，不会同时跑同一条规则。 */
+    suspend fun runOne(rule: RuleEntity, s: Settings? = null): RuleEngine.RunResult =
+        runMutex.withLock { runOneLocked(rule, s) }
+
+    /**
+     * 真正执行一轮。调用方必须已持有 [runMutex]。
+     *
+     * 开始前重新读一次规则：排队期间用户可能改过或删掉它，不能拿旧快照去搬。
+     * 结束时只写回「运行结果」这一小组字段（SQL 局部更新），不再把整行旧对象写回，
+     * 否则运行期间用户保存的修改 / 停用会被后台盖掉。
+     */
+    private suspend fun runOneLocked(rule: RuleEntity, s: Settings? = null): RuleEngine.RunResult {
         val cfg = s ?: currentSettings()
-        repo.setRuleState(rule.id, RuleState.RUNNING, null)
+        val current = repo.ruleById(rule.id)
+            ?: return RuleEngine.RunResult(error = "规则已不存在")
+        // 停用的规则只做一次手动试跑：不动它的显示状态（PAUSED_MANUAL / 已停用）
+        if (current.enabled) repo.setRuleState(current.id, RuleState.RUNNING, null)
         val engine = RuleEngine(
             bridge = fileBridge,
             namePolicy = namePolicy,
@@ -577,16 +599,23 @@ class ShituApp : Application() {
             sourceAppLabel = ::sourceAppLabel,
             stability = if (cfg.settleDetect) stability else null,
             ledger = ledger,
+            minuteWindow = minuteWindow,
         )
-        val guard = guardFor(rule, cfg)
+        val guard = guardFor(current, cfg)
         val result = try {
-            engine.runOnce(rule, guard, recorder)
+            engine.runOnce(current, guard, recorder)
         } catch (t: Throwable) {
             RuleEngine.RunResult(error = "运行异常：${t.message}")
         }
 
+        // 跑完再读一次：期间可能已被删除、停用或修改
+        val after = repo.ruleById(current.id) ?: return result
         val now = System.currentTimeMillis()
-        val consecutive = if (result.failed > 0 && result.moved == 0) rule.consecutiveFailures + 1 else 0
+        val consecutive = if (result.failed > 0 && result.moved == 0) {
+            after.consecutiveFailures + 1
+        } else {
+            0
+        }
         val paused = when {
             result.loopSuspected -> RuleState.PAUSED_LOOP
             consecutive >= cfg.failThreshold -> RuleState.PAUSED_ERROR
@@ -599,24 +628,25 @@ class ShituApp : Application() {
             else -> null
         }
 
-        repo.updateRule(
-            rule.copy(
-                state = paused,
-                pauseReason = reason,
-                lastRunAt = now,
-                lastMoved = result.moved,
-                lastFailed = result.failed,
-                totalMoved = rule.totalMoved + result.moved,
-                totalFailed = rule.totalFailed + result.failed,
-                consecutiveFailures = consecutive,
-                updatedAt = now,
-            ),
+        // 只更新运行结果字段；state / pauseReason / consecutive 由 SQL 按「此刻仍启用」决定是否写，
+        // 这样用户在运行期间把规则关掉后，不会被这里重新打开。
+        repo.recordRunResult(
+            id = current.id,
+            state = paused,
+            reason = reason,
+            lastRunAt = now,
+            lastMoved = result.moved,
+            lastFailed = result.failed,
+            movedDelta = result.moved,
+            failedDelta = result.failed,
+            consecutiveFailures = consecutive,
+            now = now,
         )
 
-        if (paused != RuleState.IDLE && cfg.notifyEnabled) {
+        if (after.enabled && paused != RuleState.IDLE && cfg.notifyEnabled) {
             notifier.event(
                 if (paused == RuleState.PAUSED_LOOP) "规则已暂停（疑似循环）" else "规则已暂停（连续失败）",
-                "「${rule.name}」：$reason",
+                "「${after.name}」：$reason",
             )
         }
         return result
@@ -632,34 +662,16 @@ class ShituApp : Application() {
     /** 手动恢复被暂停的规则。 */
     suspend fun resumeRule(rule: RuleEntity) {
         resetGuard(rule.id)
-        repo.updateRule(
-            rule.copy(
-                enabled = true,
-                state = RuleState.IDLE,
-                pauseReason = null,
-                consecutiveFailures = 0,
-            ),
-        )
+        repo.setRuleEnabled(rule.id, true)
     }
 
     /** 批量开启 / 停止规则（规则列表里多选之后用），返回实际处理的条数。 */
     suspend fun setRulesEnabled(ids: Collection<Long>, enabled: Boolean): Int {
         var count = 0
         for (id in ids) {
-            val rule = repo.ruleById(id) ?: continue
-            if (enabled) {
-                resetGuard(id)
-                repo.updateRule(
-                    rule.copy(
-                        enabled = true,
-                        state = RuleState.IDLE,
-                        pauseReason = null,
-                        consecutiveFailures = 0,
-                    ),
-                )
-            } else {
-                repo.setRuleEnabled(rule, false)
-            }
+            repo.ruleById(id) ?: continue
+            if (enabled) resetGuard(id)
+            repo.setRuleEnabled(id, enabled)
             count++
         }
         return count

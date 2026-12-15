@@ -130,7 +130,7 @@ object LocalFileOps {
         if (!src.exists() || src.isDirectory) return false
         if (dst.exists()) return false
         dst.parentFile?.mkdirs()
-        return runCatching {
+        return try {
             stream(src, dst)
             if (dst.length() != src.length()) {
                 dst.delete()
@@ -138,7 +138,11 @@ object LocalFileOps {
             } else {
                 true
             }
-        }.getOrDefault(false)
+        } catch (t: Throwable) {
+            // 写到一半失败（磁盘满 / IO 错误）：必须把半截目标删掉，不能留下损坏的图片
+            runCatching { dst.delete() }
+            false
+        }
     }
 
     fun delete(path: String): Boolean = runCatching { File(path).delete() }.getOrDefault(false)

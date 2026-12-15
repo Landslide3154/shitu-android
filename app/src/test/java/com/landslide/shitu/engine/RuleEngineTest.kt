@@ -2,6 +2,7 @@ package com.landslide.shitu.engine
 
 import com.landslide.shitu.core.ContentName
 import com.landslide.shitu.core.LoopGuard
+import com.landslide.shitu.core.MinuteWindow
 import com.landslide.shitu.core.NamePolicy
 import com.landslide.shitu.data.Settings
 import com.landslide.shitu.data.db.Mode
@@ -457,10 +458,43 @@ class RuleEngineTest {
 
         assertEquals(1, result.skipped)
         assertEquals(0, result.moved)
+        assertEquals("没有文件在等稳定期，不该触发快速重查", 0, result.waiting)
         // 旧行为：TransferExecutor 返回 SKIPPED 时也会写一条日志 + 一条 item
         assertTrue("跳过不该再写日志表", recorder.logs.isEmpty())
         assertTrue("跳过不该再写 items 表", recorder.items.isEmpty())
         assertTrue(bridge.exists("/src/a.png"))
+    }
+
+    @Test
+    fun `分钟上限跨轮生效_同一分钟的第二轮不能再搬`() = runBlocking {
+        val bridge = FakeFileBridge()
+        (1..3).forEach { bridge.put("/src/f$it.png", size = 10, mtime = 1_000) }
+        var t = 2_000_000L
+        val cfg = settings.copy(maxPerRun = 20, maxPerMinute = 1, maxRunSec = 60)
+        val window = MinuteWindow()
+        fun engine() = RuleEngine(
+            bridge, NamePolicy(), cfg, now = { t },
+            sourceAppLabel = { _, _ -> "t" },
+            minuteWindow = window,
+        )
+        val first = engine().runOnce(rule(), LoopGuard(60_000, 99))
+        assertEquals(1, first.moved)
+        val second = engine().runOnce(rule(), LoopGuard(60_000, 99))
+        assertEquals("同一分钟内第二轮应被分钟窗口拦住", 0, second.moved)
+        t += 60_001
+        val third = engine().runOnce(rule(), LoopGuard(60_000, 99))
+        assertEquals("窗口滑过 60 秒后恢复", 1, third.moved)
+    }
+
+    @Test
+    fun `未过稳定期的候选计入 waiting_不符合条件的文件不计`() = runBlocking {
+        val bridge = FakeFileBridge()
+        bridge.put("/src/new.png", size = 10, mtime = 1_999_000) // 还差 29 秒才过稳定期
+        bridge.put("/src/new.mp4", size = 10, mtime = 1_999_000) // 白名单外，不关心
+        val engine = RuleEngine(bridge, NamePolicy(), settings, now = { 2_000_000 })
+        val result = engine.runOnce(rule(), LoopGuard(60_000, 99))
+        assertEquals(0, result.moved)
+        assertEquals("只有等稳定期的白名单图片才算 waiting", 1, result.waiting)
     }
 
     @Test

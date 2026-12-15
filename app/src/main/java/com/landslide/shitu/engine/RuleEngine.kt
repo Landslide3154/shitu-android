@@ -2,6 +2,7 @@ package com.landslide.shitu.engine
 
 import com.landslide.shitu.core.FileStability
 import com.landslide.shitu.core.LoopGuard
+import com.landslide.shitu.core.MinuteWindow
 import com.landslide.shitu.core.NamePolicy
 import com.landslide.shitu.core.RateLimiter
 import com.landslide.shitu.core.ScanFilter
@@ -35,6 +36,11 @@ class RuleEngine(
      * 为 null 时退回只看目标目录的老口径。
      */
     private val ledger: ContentLedger? = null,
+    /**
+     * 「每分钟最多搬 N 张」的跨轮窗口。应用层持有同一个窗口并传给每一轮；
+     * 不传时本轮自己用一个新的（单测里同一次引擎调用仍能生效）。
+     */
+    private val minuteWindow: MinuteWindow = MinuteWindow(),
 ) {
     /** 扫描出口 */
     companion object {
@@ -74,6 +80,8 @@ class RuleEngine(
         val moved: Int = 0,
         val failed: Int = 0,
         val skipped: Int = 0,
+        /** 命中白名单、但还没过稳定期（正在写入）的文件数；为 0 时不需要很快重查。 */
+        val waiting: Int = 0,
         val loopSuspected: Boolean = false,
         val error: String? = null,
         val durationMs: Long = 0,
@@ -93,21 +101,6 @@ class RuleEngine(
         )
     }
 
-    /**
-     * 一个文件要不要搬：
-     * 1) 白名单命中；
-     * 2) 不在目标目录里（否则"目标在源里面"会反复改名）；
-     * 3) 过了固定稳定期 **或者** 用"大小不再变化"确认写完了。
-     */
-    private fun isCandidate(filter: ScanFilter, f: RemoteFile, dstRoot: String): Boolean {
-        val t = now()
-        if (!filter.matches(f, t)) return false
-        if (isInside(f.path, dstRoot)) return false
-        if (filter.isStable(f, t)) return true
-        return settings.settleDetect &&
-            stability?.settled(f.path, f.size, f.mtimeMillis, t) == true
-    }
-
     suspend fun runOnce(rule: RuleEntity, guard: LoopGuard, recorder: Recorder? = null): RunResult {
         val t0 = now()
         val led = ledger
@@ -117,13 +110,19 @@ class RuleEngine(
             maxAgeDays = rule.minAgeDays,
             minSizeKb = rule.minSizeKb,
         )
-        val limiter = RateLimiter(settings.maxPerRun, settings.maxPerMinute, settings.maxRunSec * 1000L)
+        val limiter = RateLimiter(
+            settings.maxPerRun,
+            settings.maxPerMinute,
+            settings.maxRunSec * 1000L,
+            minuteWindow,
+        )
         val executor = TransferExecutor(bridge, namePolicy)
         val srcRoot = rule.srcPath.trimEnd('/')
 
         // ---- 1) 扫描（迭代 DFS + 游标分页，受时间预算约束）----
         val candidates = ArrayList<RemoteFile>()
         var scanned = 0
+        var waiting = 0
         var scanError: String? = null
         val deadline = t0 + settings.scanBudgetSec * 1000L
         val dstRoot = rule.dstPath.trimEnd('/')
@@ -134,7 +133,16 @@ class RuleEngine(
                 if (page.isEmpty()) break
                 scanned += page.size
                 after = page.last().path
-                candidates += page.filter { f -> isCandidate(filter, f, dstRoot) }
+                // 逐个分类：能搬的进候选；命中白名单但还没写完的只计数（快速检测据此安排重查）；
+                // 扩展名/大小/天数不符、或在目标目录里的，直接不关心。
+                val t = now()
+                for (f in page) {
+                    if (!filter.matches(f, t) || isInside(f.path, dstRoot)) continue
+                    val stable = filter.isStable(f, t) ||
+                        (settings.settleDetect &&
+                            stability?.settled(f.path, f.size, f.mtimeMillis, t) == true)
+                    if (stable) candidates += f else waiting++
+                }
             } while (page.size == PAGE_SIZE && now() < deadline)
         } catch (t: Throwable) {
             scanError = "扫描失败：${t.message}"
@@ -247,6 +255,7 @@ class RuleEngine(
             moved = moved,
             failed = failed,
             skipped = skipped,
+            waiting = waiting,
             loopSuspected = loop,
             error = scanError,
             durationMs = now() - t0,

@@ -243,8 +243,13 @@ class SettingsStore(private val context: Context) {
         AppLocale.set(context, v)
     }
 
-    /** 备份导入：把整份设置写回去（不动 lastSelfCheck 这类纯状态项）。 */
-    suspend fun apply(s: Settings) {
+    /**
+     * 备份导入：把整份设置写回去（不动 lastSelfCheck 这类纯状态项）。
+     *
+     * @param includeTemplates 备份里带没带模板段。老备份没带时传 false，保留本机已有模板，
+     * 不能被解码出来的空列表覆盖掉。
+     */
+    suspend fun apply(s: Settings, includeTemplates: Boolean = true) {
         context.dataStore.edit { p ->
             p[K.SCAN_BUDGET_SEC] = s.scanBudgetSec
             p[K.MAX_PER_RUN] = s.maxPerRun
@@ -285,7 +290,7 @@ class SettingsStore(private val context: Context) {
             p[K.RUN_MIN_BATTERY_PCT] = s.runMinBatteryPct
             p[K.LOCK_TIMEOUT_MIN] = s.lockTimeoutMin
             p[K.CONDITION_ORDER] = ConditionOrder.encode(s.conditionOrder)
-            p[K.RULE_TEMPLATES] = RuleTemplate.encode(s.ruleTemplates)
+            if (includeTemplates) p[K.RULE_TEMPLATES] = RuleTemplate.encode(s.ruleTemplates)
         }
         AppLocale.set(context, s.language)
     }

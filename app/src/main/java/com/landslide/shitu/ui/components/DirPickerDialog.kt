@@ -166,7 +166,12 @@ fun DirPickerDialog(
                             label = stringResource(R.string.app_dir_up),
                             shape = rowShape,
                             leadingUp = true,
-                            onClick = { path = parentOf(path) },
+                            onClick = {
+                                val parent = parentOf(path)
+                                path = parent
+                                // 输入框同步成上一级，避免再点「前往」时又跳回原来的子目录
+                                manual = parent
+                            },
                         )
                     }
                     if (entries.isEmpty() && !loading) {

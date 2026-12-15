@@ -132,6 +132,8 @@ fun RuleEditScreen(
     otherRules: List<RuleEntity>,
     onSave: (RuleEntity) -> Unit,
     onCancel: () -> Unit,
+    /** 左上角返回：和系统返回键走同一条路（改过要先问存不存） */
+    onBack: () -> Unit = onCancel,
     /** 把当前这份设置存成模板（第二个参数是模板名） */
     onSaveAsTemplate: (RuleEntity, String) -> Unit = { _, _ -> },
     /** 把当前草稿同步给上层：返回键/切标签页时要问"存不存" */
@@ -239,7 +241,7 @@ fun RuleEditScreen(
             } else {
                 stringResource(R.string.edit_title_edit)
             },
-            onBack = onCancel,
+            onBack = onBack,
         ) {
             TextButton(
                 onClick = { onSaveClick() },

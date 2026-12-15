@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -294,6 +295,9 @@ fun AboutSettingsScreen(
     onSelfCheck: () -> Unit,
     onSnackbar: (String) -> Unit,
     onBack: () -> Unit,
+    /** 从「有新版本」通知点进来：自动检查一次并弹出更新说明 */
+    autoCheckUpdate: Boolean = false,
+    onAutoCheckConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -307,6 +311,24 @@ fun AboutSettingsScreen(
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "?"
+    }
+    fun startCheck() {
+        if (checking) return
+        checking = true
+        failed = false
+        scope.launch {
+            val info = withContext(Dispatchers.IO) {
+                runCatching { UpdateChecker.fetchLatest() }.getOrNull()
+            }
+            checking = false
+            if (info == null) failed = true else update = info
+        }
+    }
+    LaunchedEffect(autoCheckUpdate) {
+        if (autoCheckUpdate) {
+            onAutoCheckConsumed()
+            startCheck()
+        }
     }
     Column(Modifier.fillMaxSize()) {
         ShituToolbar(stringResource(R.string.set_section_about), onBack = onBack)
@@ -342,19 +364,7 @@ fun AboutSettingsScreen(
                         } else {
                             stringResource(R.string.set_check_update)
                         },
-                        onClick = {
-                            if (!checking) {
-                                checking = true
-                                failed = false
-                                scope.launch {
-                                    val info = withContext(Dispatchers.IO) {
-                                        runCatching { UpdateChecker.fetchLatest() }.getOrNull()
-                                    }
-                                    checking = false
-                                    if (info == null) failed = true else update = info
-                                }
-                            }
-                        },
+                        onClick = { startCheck() },
                         divider = false,
                     )
                 }

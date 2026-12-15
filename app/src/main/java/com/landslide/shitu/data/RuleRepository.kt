@@ -25,16 +25,57 @@ class RuleRepository(private val db: AppDatabase) {
 
     suspend fun insertRule(rule: RuleEntity): Long = ruleDao.insert(rule)
 
-    suspend fun updateRule(rule: RuleEntity) = ruleDao.update(rule.copy(updatedAt = System.currentTimeMillis()))
+    /** 编辑页保存：只写用户能改的字段，不覆盖后台刚更新的统计与运行状态。 */
+    suspend fun updateEditable(rule: RuleEntity) = ruleDao.updateEditable(
+        id = rule.id,
+        name = rule.name,
+        srcPath = rule.srcPath,
+        includeSubdirs = rule.includeSubdirs,
+        maxDepth = rule.maxDepth,
+        dstPath = rule.dstPath,
+        mode = rule.mode,
+        intervalMinutes = rule.intervalMinutes,
+        extensions = rule.extensions,
+        suffix = rule.suffix,
+        contentRename = rule.contentRename,
+        dstSubdirApp = rule.dstSubdirApp,
+        minAgeDays = rule.minAgeDays,
+        minSizeKb = rule.minSizeKb,
+        updatedAt = System.currentTimeMillis(),
+    )
 
-    suspend fun setRuleEnabled(rule: RuleEntity, enabled: Boolean) = ruleDao.update(
-        rule.copy(
-            enabled = enabled,
-            state = if (enabled) RuleState.IDLE else RuleState.PAUSED_MANUAL,
-            pauseReason = if (enabled) null else "已手动停用",
-            consecutiveFailures = if (enabled) 0 else rule.consecutiveFailures,
-            updatedAt = System.currentTimeMillis(),
-        ),
+    /** 启停规则（只改开关相关字段，不拿整份旧对象写回）。 */
+    suspend fun setRuleEnabled(id: Long, enabled: Boolean) = ruleDao.setEnabled(
+        id = id,
+        enabled = enabled,
+        state = if (enabled) RuleState.IDLE else RuleState.PAUSED_MANUAL,
+        reason = if (enabled) null else "已手动停用",
+        now = System.currentTimeMillis(),
+    )
+
+    /** 一轮结束后的局部写回；详见 [com.landslide.shitu.data.db.RuleDao.recordRunResult]。 */
+    suspend fun recordRunResult(
+        id: Long,
+        state: RuleState,
+        reason: String?,
+        lastRunAt: Long,
+        lastMoved: Int,
+        lastFailed: Int,
+        movedDelta: Int,
+        failedDelta: Int,
+        consecutiveFailures: Int,
+        now: Long,
+    ) = ruleDao.recordRunResult(
+        id = id,
+        state = state,
+        reason = reason,
+        lastRunAt = lastRunAt,
+        lastMoved = lastMoved,
+        lastFailed = lastFailed,
+        movedDelta = movedDelta,
+        failedDelta = failedDelta,
+        consecutiveFailures = consecutiveFailures,
+        now = now,
     )
 
     suspend fun setRuleState(id: Long, state: RuleState, reason: String?) =

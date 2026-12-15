@@ -23,6 +23,9 @@ data class RuleTemplate(
     val extensions: String = RuleEntity.DEFAULT_EXTENSIONS,
     val suffix: String = RuleEntity.DEFAULT_SUFFIX,
     val contentRename: Boolean = true,
+    val dstSubdirApp: Boolean = false,
+    val minAgeDays: Int = 0,
+    val minSizeKb: Int = 0,
 ) {
     /** 「新建规则」弹窗里的副标题：一眼看清这条模板会干什么 */
     fun detail(): String = buildString {
@@ -49,6 +52,9 @@ data class RuleTemplate(
         extensions = extensions,
         suffix = suffix,
         contentRename = contentRename,
+        dstSubdirApp = dstSubdirApp,
+        minAgeDays = minAgeDays,
+        minSizeKb = minSizeKb,
         createdAt = now,
         updatedAt = now,
     )
@@ -67,6 +73,9 @@ data class RuleTemplate(
             extensions = rule.extensions,
             suffix = rule.suffix,
             contentRename = rule.contentRename,
+            dstSubdirApp = rule.dstSubdirApp,
+            minAgeDays = rule.minAgeDays,
+            minSizeKb = rule.minSizeKb,
         )
 
         fun newId(): String = System.currentTimeMillis().toString(36) + "-" + (0..999999).random().toString(36)
@@ -86,6 +95,9 @@ data class RuleTemplate(
                 "ext" to t.extensions,
                 "suffix" to t.suffix,
                 "content" to t.contentRename.toString(),
+                "dstSubdir" to t.dstSubdirApp.toString(),
+                "minAgeDays" to t.minAgeDays.toString(),
+                "minSizeKb" to t.minSizeKb.toString(),
             ).joinToString("\n") { (k, v) -> "$k=${enc(v)}" }
         }
 
@@ -113,6 +125,9 @@ data class RuleTemplate(
                     suffix = map["suffix"] ?: RuleEntity.DEFAULT_SUFFIX,
                     // 老模板里没有这一项：按"新规则"的默认值 true 处理
                     contentRename = map["content"]?.toBooleanStrictOrNull() ?: true,
+                    dstSubdirApp = map["dstSubdir"]?.toBooleanStrictOrNull() ?: false,
+                    minAgeDays = (map["minAgeDays"]?.toIntOrNull() ?: 0).coerceIn(0, 365),
+                    minSizeKb = (map["minSizeKb"]?.toIntOrNull() ?: 0).coerceIn(0, 100_000),
                 )
             }
         }

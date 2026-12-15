@@ -284,6 +284,9 @@ fun LogScreen(
             dismissLabel = stringResource(R.string.logs_cancel),
             onConfirm = {
                 askClear = false
+                // 清空后不能还停在「暂停刷新」的旧快照上，否则列表会继续显示已经删掉的日志
+                paused = false
+                frozen = null
                 onClearAll()
             },
             onDismiss = { askClear = false },

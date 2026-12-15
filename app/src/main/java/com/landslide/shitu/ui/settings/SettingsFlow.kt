@@ -77,12 +77,18 @@ fun SettingsFlow(
     onRefresh: () -> Unit,
     onSnackbar: (String) -> Unit,
     onDetailChanged: (Boolean) -> Unit = {},
+    /** 从「有新版本」通知进来：自动进关于页并触发一次检查 */
+    autoCheckUpdate: Boolean = false,
+    onAutoCheckConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var route by rememberSaveable { mutableStateOf(SettingsRoute.HOME) }
     androidx.compose.runtime.LaunchedEffect(route) {
         onDetailChanged(route != SettingsRoute.HOME)
+    }
+    androidx.compose.runtime.LaunchedEffect(autoCheckUpdate) {
+        if (autoCheckUpdate) route = SettingsRoute.ABOUT
     }
     BackHandler(enabled = route != SettingsRoute.HOME) { route = SettingsRoute.HOME }
 
@@ -143,7 +149,10 @@ fun SettingsFlow(
                 total = copiedCount,
                 onClearSelected = { fingerprints ->
                     scope.launch {
-                        val n = runCatching { app.ledger.deleteSelected(fingerprints) }.getOrDefault(0)
+                        // 连同 items 表里的完成记录一起清，否则同一规则下同一张源图仍然会被跳过
+                        val n = runCatching {
+                            app.ledger.deleteSelectedWithHistory(fingerprints)
+                        }.getOrDefault(0)
                         onRefresh()
                         onSnackbar(context.getString(R.string.app_copied_removed, n))
                     }
@@ -179,6 +188,8 @@ fun SettingsFlow(
                 onSelfCheck = onSelfCheck,
                 onSnackbar = onSnackbar,
                 onBack = { route = SettingsRoute.HOME },
+                autoCheckUpdate = autoCheckUpdate,
+                onAutoCheckConsumed = onAutoCheckConsumed,
             )
         }
     }

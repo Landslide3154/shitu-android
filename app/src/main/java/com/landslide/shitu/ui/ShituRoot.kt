@@ -204,7 +204,8 @@ fun ShituRoot(
     fun saveDraft() {        val r = draft ?: editing ?: return
         val next = pendingTab
         scope.launch {
-            if (r.id == 0L) app.repo.insertRule(r) else app.repo.updateRule(r)
+            // 老规则只覆盖编辑页能改的字段；后台刚更新的统计/运行状态不能被旧草稿盖掉
+            if (r.id == 0L) app.repo.insertRule(r) else app.repo.updateEditable(r)
             closeEditor(next)
             refresh()
             snackbar.showSnackbar(context.getString(R.string.app_rule_saved, r.name))
@@ -586,6 +587,8 @@ fun ShituRoot(
                     onRefresh = { scope.launch { refresh() } },
                     onSnackbar = { message -> scope.launch { snackbar.showSnackbar(message) } },
                     onDetailChanged = { settingsDetail = it },
+                    autoCheckUpdate = pendingUpdateCheck,
+                    onAutoCheckConsumed = { pendingUpdateCheck = false },
                 )
                     }
                 }
@@ -625,6 +628,8 @@ fun ShituRoot(
                                         saveDraft()
                                     },
                                     onPreview = { rule -> app.previewRule(rule) },
+                                    // 左上角返回和系统返回一样：改过就先问「保存 / 放弃 / 继续编辑」
+                                    onBack = { leaveEditor(null) },
                                     // 取消 = 放弃本次修改，直接回规则列表
                                     onCancel = { closeEditor(null) },
                                 )

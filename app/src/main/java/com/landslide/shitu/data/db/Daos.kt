@@ -26,6 +26,71 @@ interface RuleDao {
     @Query("UPDATE rules SET state = :state, pauseReason = :reason, updatedAt = :now WHERE id = :id")
     suspend fun setState(id: Long, state: RuleState, reason: String?, now: Long)
 
+    /**
+     * 启停只改开关相关字段，不碰统计 / 路径 / 名字。
+     * 启用时清掉暂停原因与连续失败；停用时保留连续失败计数（与界面原来的口径一致）。
+     */
+    @Query(
+        "UPDATE rules SET enabled = :enabled, state = :state, pauseReason = :reason, " +
+            "consecutiveFailures = CASE WHEN :enabled = 1 THEN 0 ELSE consecutiveFailures END, " +
+            "updatedAt = :now WHERE id = :id",
+    )
+    suspend fun setEnabled(id: Long, enabled: Boolean, state: RuleState, reason: String?, now: Long)
+
+    /** 编辑页保存：只覆盖用户能编辑的那几项，运行状态与统计保持数据库里的最新值。 */
+    @Query(
+        "UPDATE rules SET name = :name, srcPath = :srcPath, includeSubdirs = :includeSubdirs, " +
+            "maxDepth = :maxDepth, dstPath = :dstPath, mode = :mode, intervalMinutes = :intervalMinutes, " +
+            "extensions = :extensions, suffix = :suffix, contentRename = :contentRename, " +
+            "dstSubdirApp = :dstSubdirApp, minAgeDays = :minAgeDays, minSizeKb = :minSizeKb, " +
+            "updatedAt = :updatedAt WHERE id = :id",
+    )
+    suspend fun updateEditable(
+        id: Long,
+        name: String,
+        srcPath: String,
+        includeSubdirs: Boolean,
+        maxDepth: Int?,
+        dstPath: String,
+        mode: Mode,
+        intervalMinutes: Int,
+        extensions: String,
+        suffix: String,
+        contentRename: Boolean,
+        dstSubdirApp: Boolean,
+        minAgeDays: Int,
+        minSizeKb: Int,
+        updatedAt: Long,
+    )
+
+    /**
+     * 一轮跑完后的局部写回。
+     * - 统计按增量累加，不会盖掉期间别处已经写入的搬运数；
+     * - 只有此刻仍处于启用状态，才写入 state / pauseReason / consecutiveFailures，
+     *   运行期间被用户停用的话保持「已停用」，不会被重新打开。
+     */
+    @Query(
+        "UPDATE rules SET " +
+            "state = CASE WHEN enabled = 1 THEN :state ELSE state END, " +
+            "pauseReason = CASE WHEN enabled = 1 THEN :reason ELSE pauseReason END, " +
+            "lastRunAt = :lastRunAt, lastMoved = :lastMoved, lastFailed = :lastFailed, " +
+            "totalMoved = totalMoved + :movedDelta, totalFailed = totalFailed + :failedDelta, " +
+            "consecutiveFailures = CASE WHEN enabled = 1 THEN :consecutiveFailures ELSE consecutiveFailures END, " +
+            "updatedAt = :now WHERE id = :id",
+    )
+    suspend fun recordRunResult(
+        id: Long,
+        state: RuleState,
+        reason: String?,
+        lastRunAt: Long,
+        lastMoved: Int,
+        lastFailed: Int,
+        movedDelta: Int,
+        failedDelta: Int,
+        consecutiveFailures: Int,
+        now: Long,
+    )
+
     @Query("DELETE FROM rules WHERE id = :id")
     suspend fun delete(id: Long)
 }
@@ -91,6 +156,17 @@ interface ItemDao {
 
     @Query("DELETE FROM items WHERE id = :id")
     suspend fun delete(id: Long)
+
+    /**
+     * 清除选中的复制记录时，一并删掉它们在 items 表里的完成记录。
+     * 否则 copy 模式的「同路径 + 同大小 + 同 mtime 已经处理过」还会命中，同一张源图依旧不会再复制。
+     */
+    @Query(
+        "DELETE FROM items WHERE status IN ('MOVED','COPIED') AND EXISTS (" +
+            "SELECT 1 FROM copied WHERE copied.fingerprint IN (:fingerprints) " +
+            "AND copied.ruleId = items.ruleId AND copied.dstPath = items.dstPath)",
+    )
+    suspend fun deleteDoneForCopied(fingerprints: List<String>): Int
 
     @Query("DELETE FROM items WHERE ruleId = :ruleId")
     suspend fun pruneForRule(ruleId: Long)

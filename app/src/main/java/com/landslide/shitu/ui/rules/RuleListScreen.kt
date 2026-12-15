@@ -347,6 +347,8 @@ fun RuleListScreen(
                                 showMenu = false
                                 selectionMode = !selectionMode
                                 selected = emptySet()
+                                // 排序和不能同时开着：否则卡片只显示拖动手柄、点击也被禁用，选不中任何一条
+                                if (selectionMode) sortMode = false
                             },
                         )
                         DropdownMenuItem(

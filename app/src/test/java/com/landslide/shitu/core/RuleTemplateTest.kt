@@ -3,6 +3,7 @@ package com.landslide.shitu.core
 import com.landslide.shitu.data.db.Mode
 import com.landslide.shitu.data.db.RuleEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -115,5 +116,36 @@ class RuleTemplateTest {
         val copyTop = RuleTemplate.fromRule(rule(mode = Mode.COPY, includeSubdirs = false), "t")
         assertTrue(copyTop.detail().contains("复制"))
         assertTrue(copyTop.detail().contains("只看这一层"))
+    }
+
+    @Test
+    fun `模板保留按 App 分目录与最近 N 天 不小于 N KB`() {
+        val src = rule(name = "带过滤").copy(
+            dstSubdirApp = true,
+            minAgeDays = 7,
+            minSizeKb = 50,
+        )
+        val t = RuleTemplate.fromRule(src, "带过滤模板")
+        assertTrue("按 App 分目录要带进模板", t.dstSubdirApp)
+        assertEquals(7, t.minAgeDays)
+        assertEquals(50, t.minSizeKb)
+
+        val e = t.toEntity(now = 1_000L)
+        assertTrue("套用模板要还原按 App 分目录", e.dstSubdirApp)
+        assertEquals(7, e.minAgeDays)
+        assertEquals(50, e.minSizeKb)
+
+        val back = RuleTemplate.decode(RuleTemplate.encode(listOf(t))).single()
+        assertTrue(back.dstSubdirApp)
+        assertEquals(7, back.minAgeDays)
+        assertEquals(50, back.minSizeKb)
+    }
+
+    @Test
+    fun `老模板没有新字段时按默认值处理`() {
+        val old = RuleTemplate.decode("name=老模板\nsrc=/sdcard/A\ndst=/sdcard/B").single()
+        assertFalse(old.dstSubdirApp)
+        assertEquals(0, old.minAgeDays)
+        assertEquals(0, old.minSizeKb)
     }
 }

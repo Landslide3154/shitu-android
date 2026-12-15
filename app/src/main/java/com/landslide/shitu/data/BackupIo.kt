@@ -1,6 +1,7 @@
 package com.landslide.shitu.data
 
 import com.landslide.shitu.core.ConditionOrder
+import com.landslide.shitu.core.RuleTemplate
 import com.landslide.shitu.data.db.RuleEntity
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -38,7 +39,12 @@ object BackupIo {
         settingsPairs(s).forEach { (k, v) -> appendLine("$k=${enc(v)}") }
     }
 
-    data class Backup(val rules: List<RuleEntity>, val settings: Settings?)
+    data class Backup(
+        val rules: List<RuleEntity>,
+        val settings: Settings?,
+        /** 备份里是否带模板段；老备份没有，恢复设置时要保留本机现有模板，不能清空。 */
+        val templatesIncluded: Boolean = false,
+    )
 
     fun decode(text: String): Backup {
         if (text.isBlank()) return Backup(emptyList(), null)
@@ -60,7 +66,11 @@ object BackupIo {
             }
         }
         val settings = if (settingsMap.isEmpty()) null else settingsFrom(settingsMap)
-        return Backup(RuleIo.decode(rulesText.toString()), settings)
+        return Backup(
+            rules = RuleIo.decode(rulesText.toString()),
+            settings = settings,
+            templatesIncluded = settingsMap.containsKey("ruleTemplates"),
+        )
     }
 
     private fun settingsPairs(s: Settings): List<Pair<String, String>> = listOf(
@@ -102,6 +112,7 @@ object BackupIo {
         "runMinBatteryPct" to s.runMinBatteryPct,
         "lockTimeoutMin" to s.lockTimeoutMin,
         "conditionOrder" to ConditionOrder.encode(s.conditionOrder),
+        "ruleTemplates" to RuleTemplate.encode(s.ruleTemplates),
     ).map { (k, v) -> k to v.toString() }
 
     /** 缺字段就用默认值：备份文件可能来自旧版本。 */
@@ -152,6 +163,7 @@ object BackupIo {
             runMinBatteryPct = i("runMinBatteryPct", d.runMinBatteryPct).coerceIn(0, 100),
             lockTimeoutMin = i("lockTimeoutMin", d.lockTimeoutMin).coerceIn(0, 240),
             conditionOrder = ConditionOrder.decode(m["conditionOrder"]),
+            ruleTemplates = m["ruleTemplates"]?.let { RuleTemplate.decode(it) } ?: d.ruleTemplates,
         )
     }
 

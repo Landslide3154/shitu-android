@@ -92,7 +92,7 @@ class ShituUserService : IShituService.Stub() {
         if (!src.exists() || src.isDirectory) return false
         if (dst.exists()) return false
         dst.parentFile?.mkdirs()
-        return runCatching {
+        return try {
             stream(src, dst)
             if (dst.length() != src.length()) {
                 dst.delete()
@@ -100,7 +100,11 @@ class ShituUserService : IShituService.Stub() {
             } else {
                 true
             }
-        }.getOrDefault(false)
+        } catch (t: Throwable) {
+            // 写到一半失败（磁盘满 / IO 错误）：把半截目标删掉，源保持不动
+            runCatching { dst.delete() }
+            false
+        }
     }
 
     override fun delete(path: String): Boolean = runCatching { File(path).delete() }.getOrDefault(false)
