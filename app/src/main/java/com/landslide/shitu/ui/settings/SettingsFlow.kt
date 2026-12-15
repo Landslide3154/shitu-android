@@ -36,6 +36,7 @@ import com.landslide.shitu.R
 import com.landslide.shitu.ShituApp
 import com.landslide.shitu.data.Settings
 import com.landslide.shitu.data.db.CopiedEntity
+import com.landslide.shitu.data.db.RuleEntity
 import com.landslide.shitu.local.StorageAccess
 import com.landslide.shitu.shizuku.ShizukuState
 import com.landslide.shitu.ui.components.ListItemNext
@@ -55,6 +56,7 @@ enum class SettingsRoute {
     DETECTION,
     PARAMS,
     STORAGE,
+    KEEP_ALIVE,
     NOTIFY,
     COPY_HISTORY,
     BACKUP,
@@ -73,6 +75,7 @@ fun SettingsFlow(
     copiedCount: Int,
     copiedItems: List<CopiedEntity>,
     rulesCount: Int,
+    rules: List<RuleEntity> = emptyList(),
     onSelfCheck: () -> Unit,
     onRefresh: () -> Unit,
     onSnackbar: (String) -> Unit,
@@ -110,6 +113,7 @@ fun SettingsFlow(
                 settings = settings,
                 copiedCount = copiedCount,
                 rulesCount = rulesCount,
+                onSelfCheck = onSelfCheck,
                 onNavigate = { route = it },
             )
 
@@ -137,6 +141,10 @@ fun SettingsFlow(
                 onBack = { route = SettingsRoute.HOME },
             )
 
+            SettingsRoute.KEEP_ALIVE -> KeepAliveSettingsScreen(
+                onBack = { route = SettingsRoute.HOME },
+            )
+
             SettingsRoute.NOTIFY -> NotifySettingsScreen(
                 app = app,
                 settings = settings,
@@ -147,6 +155,7 @@ fun SettingsFlow(
             SettingsRoute.COPY_HISTORY -> CopyHistoryScreen(
                 records = copiedItems,
                 total = copiedCount,
+                rules = rules,
                 onClearSelected = { fingerprints ->
                     scope.launch {
                         // 连同 items 表里的完成记录一起清，否则同一规则下同一张源图仍然会被跳过
@@ -201,6 +210,7 @@ private fun SettingsHome(
     settings: Settings,
     copiedCount: Int,
     rulesCount: Int,
+    onSelfCheck: () -> Unit,
     onNavigate: (SettingsRoute) -> Unit,
 ) {
     val context = LocalContext.current
@@ -315,10 +325,16 @@ private fun SettingsHome(
             item {
                 Section(title = stringResource(R.string.set_group_other)) {
                     ListItemNext(
+                        title = stringResource(R.string.set_section_keep_alive),
+                        value = stringResource(R.string.set_keep_alive_summary),
+                        leading = { Icon(ShituIcons.Timer, null, tint = MaterialTheme.colorScheme.primary) },
+                        onClick = { onNavigate(SettingsRoute.KEEP_ALIVE) },
+                    )
+                    ListItemNext(
                         title = stringResource(R.string.set_section_self_check),
                         value = lastCheckLabel(settings),
                         leading = { Icon(ShituIcons.CircleCheck, null, tint = MaterialTheme.colorScheme.primary) },
-                        onClick = { onNavigate(SettingsRoute.STORAGE) },
+                        onClick = onSelfCheck,
                     )
                     ListItemNext(
                         title = stringResource(R.string.set_section_about),

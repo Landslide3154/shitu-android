@@ -40,6 +40,7 @@ class RuleEngineTest {
 
         assertEquals(3, result.moved) // 单轮上限 3
         assertTrue(result.scanned >= 10) // 扫描到了全部候选
+        assertEquals("命中数含全部符合白名单的图片", 10, result.eligible)
         assertTrue(bridge.exists("/src/skip.mp4")) // 非白名单未动
         val remainPng = bridge.files.keys.count { it.startsWith("/src/") && it.endsWith(".png") }
         assertEquals(7, remainPng)
@@ -458,6 +459,7 @@ class RuleEngineTest {
 
         assertEquals(1, result.skipped)
         assertEquals(0, result.moved)
+        assertEquals(1, result.eligible)
         assertEquals("没有文件在等稳定期，不该触发快速重查", 0, result.waiting)
         // 旧行为：TransferExecutor 返回 SKIPPED 时也会写一条日志 + 一条 item
         assertTrue("跳过不该再写日志表", recorder.logs.isEmpty())
@@ -494,6 +496,7 @@ class RuleEngineTest {
         val engine = RuleEngine(bridge, NamePolicy(), settings, now = { 2_000_000 })
         val result = engine.runOnce(rule(), LoopGuard(60_000, 99))
         assertEquals(0, result.moved)
+        assertEquals("命中数把还在写入的文件也算进去", 1, result.eligible)
         assertEquals("只有等稳定期的白名单图片才算 waiting", 1, result.waiting)
     }
 

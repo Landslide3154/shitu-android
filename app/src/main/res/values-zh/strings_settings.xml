@@ -206,4 +206,39 @@
     <string name="set_test_notification_title">拾图测试通知</string>
     <string name="set_test_notification_body">如果你看到这条，说明通知是通的。</string>
     <string name="set_text_scale_value">%1$d sp</string>
+
+    <!-- 后台保活 -->
+    <string name="set_section_keep_alive">后台保活</string>
+    <string name="set_keep_alive_summary">检查 3 项</string>
+    <string name="set_keep_alive_autostart">自启动</string>
+    <string name="set_keep_alive_autostart_desc">HyperOS / MIUI 要在应用详情里打开「自启动」；其他系统没有这一项可跳过。</string>
+    <string name="set_keep_alive_battery">电池优化 / 省电策略</string>
+    <string name="set_keep_alive_battery_ok">已加入电池优化白名单；再确认省电策略是「无限制」</string>
+    <string name="set_keep_alive_battery_todo">还没加入电池优化白名单，锁屏后可能被冻结</string>
+    <string name="set_keep_alive_notify">通知</string>
+    <string name="set_keep_alive_notify_ok">已开启，能看到搬运和暂停提醒</string>
+    <string name="set_keep_alive_notify_todo">未开启，收不到搬运和暂停提醒</string>
+    <string name="set_keep_alive_app_details">应用详情</string>
+    <string name="set_keep_alive_join_battery">加入白名单</string>
+    <string name="set_keep_alive_allow_notify">开启通知</string>
+    <string name="set_keep_alive_notify_settings">系统通知设置</string>
+    <string name="set_keep_alive_tip">另外建议在最近任务里给拾图加锁，防止被一键清理。</string>
+
+    <!-- 复制记录搜索与筛选 -->
+    <string name="set_copy_search_hint">搜索路径或规则名</string>
+    <string name="set_copy_all_rules">全部规则</string>
+    <string name="set_copy_rule_deleted">已删除的规则</string>
+    <string name="set_copy_no_match">没有符合条件的记录</string>
+    <string name="set_copy_history_showing">当前显示 %1$d 条</string>
+    <string name="set_copy_row_meta">%1$s · 规则「%2$s」</string>
+
+    <!-- 主题色色块的无障碍名称 -->
+    <string name="set_color_blue">蓝色</string>
+    <string name="set_color_magenta">品红</string>
+    <string name="set_color_pink">粉色</string>
+    <string name="set_color_red">红色</string>
+    <string name="set_color_orange">橙色</string>
+    <string name="set_color_yellow">黄色</string>
+    <string name="set_color_green">绿色</string>
+    <string name="set_color_gray">灰色</string>
 </resources>

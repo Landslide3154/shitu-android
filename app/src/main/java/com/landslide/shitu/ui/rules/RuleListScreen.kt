@@ -35,6 +35,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -74,6 +76,7 @@ import com.landslide.shitu.data.db.Mode
 import com.landslide.shitu.data.db.RuleEntity
 import com.landslide.shitu.data.db.RuleState
 import com.landslide.shitu.shizuku.ShizukuState
+import com.landslide.shitu.ui.components.BannerCard
 import com.landslide.shitu.ui.components.CommonChip
 import com.landslide.shitu.ui.components.DangerConfirmDialog
 import com.landslide.shitu.ui.components.EmptyState
@@ -149,6 +152,8 @@ fun RuleListScreen(
     onSetRulesEnabled: (List<Long>, Boolean) -> Unit = { _, _ -> },
     onDeleteSelected: (List<RuleEntity>) -> Unit = {},
     onMoveRule: (RuleEntity, Int) -> Unit = { _, _ -> },
+    /** 当前未满足的运行条件（给“为什么没搬”用）；空 = 现在可以搬 */
+    unmet: List<String> = emptyList(),
 ) {
     var showNew by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<RuleEntity?>(null) }
@@ -160,16 +165,22 @@ fun RuleListScreen(
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var askBatchDelete by remember { mutableStateOf(false) }
     var sortMode by rememberSaveable { mutableStateOf(false) }
+    var onlyIssues by rememberSaveable { mutableStateOf(false) }
     var sortDrag by remember { mutableStateOf<SortDragState?>(null) }
     var sortSeq by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val issues = rules.count { canResume(it) }
 
+    LaunchedEffect(issues) {
+        if (issues == 0) onlyIssues = false
+    }
     val shown = rules.filter { rule ->
-        query.isBlank() ||
-            rule.name.contains(query, ignoreCase = true) ||
-            rule.srcPath.contains(query, ignoreCase = true) ||
-            rule.dstPath.contains(query, ignoreCase = true)
+        (!onlyIssues || canResume(rule)) &&
+            (query.isBlank() ||
+                rule.name.contains(query, ignoreCase = true) ||
+                rule.srcPath.contains(query, ignoreCase = true) ||
+                rule.dstPath.contains(query, ignoreCase = true))
     }
     val itemSpacing = if (compact) 4.dp else 8.dp
 
@@ -306,11 +317,19 @@ fun RuleListScreen(
                     if (sortMode) sortMode = false
                     searchOpen = !searchOpen
                 }) {
-                    Icon(ShituIcons.Search, null, modifier = Modifier.size(24.dp))
+                    Icon(
+                        ShituIcons.Search,
+                        contentDescription = stringResource(R.string.app_cd_search),
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
                 Box {
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(ShituIcons.More, null, modifier = Modifier.size(24.dp))
+                        Icon(
+                            ShituIcons.More,
+                            contentDescription = stringResource(R.string.app_cd_more),
+                            modifier = Modifier.size(24.dp),
+                        )
                     }
                     DropdownMenu(
                         expanded = showMenu,
@@ -366,6 +385,7 @@ fun RuleListScreen(
                                     // 排序只在完整列表上做；带搜索条件时索引和持久化顺序对不上
                                     query = ""
                                     searchOpen = false
+                                    onlyIssues = false
                                 }
                                 selectionMode = false
                                 selected = emptySet()
@@ -380,10 +400,34 @@ fun RuleListScreen(
                                 },
                             )
                         }
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.rules_menu_pause_all)) },
+                            enabled = rules.any { it.enabled },
+                            onClick = {
+                                showMenu = false
+                                onSetRulesEnabled(rules.filter { it.enabled }.map { it.id }, false)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.rules_menu_resume_all)) },
+                            enabled = rules.any { !it.enabled || canResume(it) },
+                            onClick = {
+                                showMenu = false
+                                onSetRulesEnabled(
+                                    rules.filter { !it.enabled || canResume(it) }.map { it.id },
+                                    true,
+                                )
+                            },
+                        )
                     }
                 }
                 IconButton(onClick = { showNew = true }) {
-                    Icon(ShituIcons.Plus, null, modifier = Modifier.size(24.dp))
+                    Icon(
+                        ShituIcons.Plus,
+                        contentDescription = stringResource(R.string.app_cd_add),
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
             AnimatedVisibility(visible = searchOpen) {
@@ -426,7 +470,30 @@ fun RuleListScreen(
                             onSelfCheck = onSelfCheck,
                             onRequestPermission = onRequestPermission,
                             onOpenShizuku = onOpenShizuku,
+                            issues = issues,
+                            onlyIssues = onlyIssues,
+                            onIssuesClick = {
+                                if (!onlyIssues) {
+                                    query = ""
+                                    searchOpen = false
+                                }
+                                onlyIssues = !onlyIssues
+                            },
                         )
+                    }
+                    if (unmet.isNotEmpty()) {
+                        item {
+                            BannerCard(
+                                tone = Tone.WARN,
+                                icon = Icons.Filled.Warning,
+                                title = stringResource(R.string.rules_unmet_title),
+                                body = stringResource(
+                                    R.string.rules_unmet_body,
+                                    unmet.joinToString(" · "),
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                     itemsIndexed(shown, key = { _, rule -> rule.id }) { index, rule ->
                         RuleCard(
@@ -436,8 +503,8 @@ fun RuleListScreen(
                             sortMode = sortMode,
                             selected = rule.id in selected,
                             index = index,
-                            canMoveUp = query.isBlank() && index > 0,
-                            canMoveDown = query.isBlank() && index < shown.lastIndex,
+                            canMoveUp = query.isBlank() && !onlyIssues && index > 0,
+                            canMoveDown = query.isBlank() && !onlyIssues && index < shown.lastIndex,
                             onMoveUp = { onMoveRule(rule, -1) },
                             onMoveDown = { onMoveRule(rule, 1) },
                             onEdit = { onEdit(rule) },
@@ -501,6 +568,9 @@ private fun OverviewCard(
     onSelfCheck: () -> Unit,
     onRequestPermission: () -> Unit,
     onOpenShizuku: () -> Unit,
+    issues: Int,
+    onlyIssues: Boolean,
+    onIssuesClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val ready = state == ShizukuState.READY || localReady
@@ -533,8 +603,8 @@ private fun OverviewCard(
         shape = squircle(AppCorner.xl),
         modifier = Modifier.fillMaxWidth(),
     ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Top,
         ) {
             Column(Modifier.weight(1f)) {
@@ -593,6 +663,35 @@ private fun OverviewCard(
                 StatLine(stringResource(R.string.rules_overview_week), "${stats?.weekMoved ?: 0} $unit")
                 StatLine(enabledLabel, "${rules.count { it.enabled }} / ${rules.size}")
             }
+        }
+        if (issues > 0) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(squircle(AppCorner.md))
+                    .clickable(onClick = onIssuesClick)
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = scheme.error,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (onlyIssues) {
+                        stringResource(R.string.rules_overview_issues_active)
+                    } else {
+                        stringResource(R.string.rules_overview_issues, issues)
+                    },
+                    style = AppType.Footnote.style(emphasized = true),
+                    color = scheme.error,
+                )
+            }
+        }
         }
     }
 }
@@ -869,6 +968,33 @@ private fun RuleCard(
                         style = AppType.Footnote.style(),
                         color = scheme.onSurfaceVariant,
                     )
+                    if (rule.lastRunAt != null) {
+                        val deferred = (
+                            rule.lastEligible - rule.lastWaiting - rule.lastMoved -
+                                rule.lastFailed - rule.lastSkipped
+                            ).coerceAtLeast(0)
+                        Text(
+                            stringResource(
+                                R.string.rules_card_last_scan,
+                                rule.lastScanned,
+                                rule.lastEligible,
+                                rule.lastMoved,
+                                rule.lastSkipped,
+                                rule.lastWaiting,
+                                rule.lastFailed,
+                                deferred,
+                            ),
+                            style = AppType.Footnote.style(),
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                    rule.lastScanError?.takeIf { it.isNotBlank() }?.let { error ->
+                        Text(
+                            stringResource(R.string.rules_card_scan_error, error),
+                            style = AppType.Footnote.style(),
+                            color = scheme.error,
+                        )
+                    }
                     rule.pauseReason?.let {
                         Spacer(Modifier.height(6.dp))
                         Text(it, style = AppType.Footnote.style(), color = scheme.error)
@@ -1097,7 +1223,11 @@ private fun NewRuleOption(
         }
         if (onDelete != null) {
             IconButton(onClick = onDelete) {
-                Icon(ShituIcons.Close, null, modifier = Modifier.size(18.dp))
+                Icon(
+                    ShituIcons.Close,
+                    contentDescription = stringResource(R.string.rules_delete_template),
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

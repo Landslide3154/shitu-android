@@ -39,6 +39,7 @@ import com.landslide.shitu.service.FallbackWorker
 import com.landslide.shitu.service.Notifier
 import com.landslide.shitu.service.UpdateNotice
 import com.landslide.shitu.shizuku.FileBridge
+import com.landslide.shitu.shizuku.RemoteFile
 import com.landslide.shitu.shizuku.ShizukuBridge
 import com.landslide.shitu.shizuku.ShizukuState
 import java.io.File
@@ -291,11 +292,14 @@ class ShituApp : Application() {
         val existingTarget: Int = 0,
         val limited: Boolean = false,
         val error: String? = null,
+        /** 最多 3 个目标文件名示例（含按 App 分目录后的相对路径），让用户看清实际会叫什么 */
+        val examples: List<String> = emptyList(),
     )
 
     /**
      * 保存前先看一眼「这条规则大概会搬多少张」。
-     * 只做列举与过滤，不算内容指纹（不然几万张图要算很久）；目标重名只按原文件名粗查。
+     * 只做列举与过滤；目标重名只按原文件名粗查。
+     * 示例文件名最多取 3 个——开了按内容命名时只为这 3 个算内容指纹，不会拖慢预览。
      */
     suspend fun previewRule(rule: RuleEntity, maxList: Int = 2_000, maxCheck: Int = 200): PreviewResult {
         val cfg = currentSettings()
@@ -311,6 +315,7 @@ class ShituApp : Application() {
         var bytes = 0L
         var existing = 0
         var checked = 0
+        val samples = ArrayList<RemoteFile>()
         var after: String? = null
         val deadline = System.currentTimeMillis() + cfg.scanBudgetSec * 1000L
         try {
@@ -323,6 +328,7 @@ class ShituApp : Application() {
                     if (!filter.matches(f, t) || RuleEngine.isInside(f.path, dstRoot)) continue
                     candidates++
                     bytes += f.size
+                    if (samples.size < 3) samples += f
                     if (checked < maxCheck) {
                         checked++
                         if (runCatching { fileBridge.exists("$dstRoot/${f.name}") }.getOrDefault(false)) {
@@ -334,11 +340,35 @@ class ShituApp : Application() {
         } catch (t: Throwable) {
             return PreviewResult(error = "扫描失败：${t.message}")
         }
+        // 示例名：和真正搬运时同一套命名规则（来源后缀、按内容命名、目标按 App 分子目录）
+        val examples = samples.map { f ->
+            val appLabel = sourceAppLabel(f.path, rule.name)
+            val tag = AppLabel.expandSuffix(rule.suffix, appLabel)
+            val dirPrefix = if (rule.dstSubdirApp && appLabel.isNotBlank()) {
+                RuleEngine.safeDirName(appLabel) + "/"
+            } else {
+                ""
+            }
+            val contentBase = if (rule.contentRename) {
+                runCatching { fileBridge.contentName(f.path) }
+                    .getOrDefault("")
+                    .takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            val rawName = if (contentBase != null) {
+                contentBase + namePolicy.extensionOf(f.name)
+            } else {
+                f.name
+            }
+            dirPrefix + namePolicy.candidates(rawName, tag).first()
+        }
         return PreviewResult(
             candidates = candidates,
             bytes = bytes,
             existingTarget = existing,
             limited = candidates >= maxList,
+            examples = examples,
         )
     }
 
@@ -639,6 +669,11 @@ class ShituApp : Application() {
             lastFailed = result.failed,
             movedDelta = result.moved,
             failedDelta = result.failed,
+            scanned = result.scanned,
+            eligible = result.eligible,
+            waiting = result.waiting,
+            skipped = result.skipped,
+            scanError = result.error,
             consecutiveFailures = consecutive,
             now = now,
         )

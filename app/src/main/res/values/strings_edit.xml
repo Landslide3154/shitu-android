@@ -115,4 +115,6 @@
     <string name="edit_preview_existing">%1$d already have the same name in the target folder</string>
     <string name="edit_preview_save">Save</string>
     <string name="edit_preview_save_anyway">Save anyway</string>
+    <string name="edit_save">Save</string>
+    <string name="edit_preview_examples_title">Example target names:</string>
 </resources>

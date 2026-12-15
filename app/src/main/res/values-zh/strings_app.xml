@@ -102,4 +102,17 @@
     <string name="app_dir_pick">选择此目录</string>
     <string name="app_dir_empty">这个文件夹里没有子文件夹</string>
     <string name="app_cancel">取消</string>
+
+    <!-- 无障碍描述 -->
+    <string name="app_cd_back">返回</string>
+    <string name="app_cd_search">搜索</string>
+    <string name="app_cd_more">更多</string>
+    <string name="app_cd_add">新建规则</string>
+    <string name="app_cd_clear_input">清除输入</string>
+
+    <!-- 通知权限说明（首次启动只问一次） -->
+    <string name="app_notify_perm_title">开启通知，知道它有没有在搬</string>
+    <string name="app_notify_perm_text">常驻通知会显示已搬张数和上次运行时间；规则暂停、没有搬图通道时也会提醒你。关掉通知不影响后台搬运。</string>
+    <string name="app_notify_perm_allow">开启通知</string>
+    <string name="app_notify_perm_later">先不用</string>
 </resources>

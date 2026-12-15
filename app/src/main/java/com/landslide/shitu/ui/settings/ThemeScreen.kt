@@ -40,6 +40,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +79,18 @@ import com.landslide.shitu.ui.theme.resolveDark
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+
+/** 与 [AppPalette.all] 一一对应，给色块补上可读名称 */
+private val paletteColorLabels = listOf(
+    R.string.set_color_blue,
+    R.string.set_color_magenta,
+    R.string.set_color_pink,
+    R.string.set_color_red,
+    R.string.set_color_orange,
+    R.string.set_color_yellow,
+    R.string.set_color_green,
+    R.string.set_color_gray,
+)
 
 /**
  * 主题中心（FlClash `ThemeView`）：实时预览 → 模式 → 纯黑 → 主题色 → 风格 →
@@ -159,6 +174,7 @@ fun ThemeScreen(settings: Settings, store: SettingsStore, onBack: () -> Unit) {
                                 color = MaterialTheme.colorScheme.primary,
                                 selected = settings.seedColor == -1,
                                 icon = true,
+                                contentDescription = stringResource(R.string.set_theme_follow_system),
                                 onClick = {
                                     scope.launch {
                                         store.setSeedColor(-1)
@@ -174,11 +190,14 @@ fun ThemeScreen(settings: Settings, store: SettingsStore, onBack: () -> Unit) {
                                 maxLines = 1,
                             )
                         }
-                        AppPalette.all.forEach { color ->
+                        AppPalette.all.forEachIndexed { index, color ->
                             ColorSwatch(
                                 color = color,
                                 selected = settings.seedColor != -1 &&
                                     effectiveSeed == color.toArgbInt(),
+                                contentDescription = stringResource(
+                                    paletteColorLabels.getOrElse(index) { R.string.set_primary_color },
+                                ),
                                 onClick = {
                                     scope.launch {
                                         store.setSeedColor(color.toArgbInt())
@@ -195,6 +214,7 @@ fun ThemeScreen(settings: Settings, store: SettingsStore, onBack: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 selected = false,
                                 custom = true,
+                                contentDescription = stringResource(R.string.set_theme_custom),
                                 onClick = { showCustom = true },
                             )
                             Spacer(Modifier.height(4.dp))
@@ -490,6 +510,7 @@ private fun ColorSwatch(
     onClick: () -> Unit,
     icon: Boolean = false,
     custom: Boolean = false,
+    contentDescription: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     Box(
@@ -497,6 +518,11 @@ private fun ColorSwatch(
             .size(44.dp)
             .clip(CircleShape)
             .background(if (icon || custom) SurfaceLevel.INSET.colorOf(scheme) else color)
+            .semantics {
+                this.selected = selected
+                this.contentDescription = contentDescription ?: ""
+                role = Role.RadioButton
+            }
             .border(
                 width = if (selected) 2.5.dp else 1.dp,
                 color = if (selected) scheme.primary else scheme.hairline,

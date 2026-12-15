@@ -77,17 +77,18 @@ Without Shizuku, pictures inside `Android/data` can't be reached (the system doe
 
 **Rules**
 
-- Overview card: channel status and a **Self-check** button on the left; total moved / this week / enabled rules on the right. The weekly summary is in the overflow menu.
+- Overview card: channel status and a **Self-check** button on the left; total moved / this week / enabled rules on the right. If any rule was auto-paused, an extra "Issues: N" line lets you show only those rules. The overflow menu also has the weekly summary and Pause all / Resume all.
+- When a run condition is not met, a banner under the overview card says why background moves are paused.
 - One card per rule: switch to enable, tap to edit, long-press for duplicate / undo / resume / delete.
 - Search by rule name, source or target; multi-select to enable, pause or delete in bulk.
 - Sort mode: drag the handle — the card follows your finger, other rules make room, and it settles into place on release; move up / down also works, and the order is remembered. The delete action stays hidden while sorting.
-- Compact mode is one line per rule; detailed mode splits source and target onto two aligned lines.
+- Compact mode is one line per rule; detailed mode splits source and target onto two aligned lines and shows the last scan summary (items seen, matched, done / skipped / writing / failed, and how many are left for the next round).
 - Move is green, copy is blue.
 
 **Edit rule**
 
 - Six cards: name, source, target, mode, frequency, file names.
-- Back and **Save and start moving** at the top; a **dry-run preview** shows how many files would move and how big they are.
+- Back and a save button at the top (**Save and start moving** for a new rule, **Save** for an existing one); a **dry-run preview** shows how many files would move, how big they are, and up to three example target names.
 - "Only last N days", "at least N KB", one subfolder per app, and **rename by content (15-char code)** so the same photo is never stored twice.
 - Frequency is only a fallback: normally a changed source folder is picked up within seconds.
 
@@ -103,10 +104,12 @@ Without Shizuku, pictures inside `Android/data` can't be reached (the system doe
 - **Run conditions** with manual priority (top to bottom, first match wins): charging / stop after X min locked / low battery / screen on / locked. All off = move any time.
 - **Detection timing**: faster checks while the screen is on; move as soon as writing finishes.
 - **Run parameters**: scan budget, per-run / per-minute caps, log retention — defaults suit most phones.
-- **Storage access**, **copy records** (clear selected), and **backup** (restore rules, settings, or both).
+- **Storage access**, **copy records** (thumbnails and rule name; search by path or rule and filter by rule; clear selected), and **backup** (restore rules, settings, or both).
 - **Appearance**: theme center, dock style, tab animation, text size; language follows the system, 汉语 or English.
-- **Notifications**, **self-check** (permissions, Shizuku, database; result can be copied), and **update checks** (at most once a day, with a notification).
+- **Notifications**, **keep running** (auto-start, battery optimization / power policy and notifications in one page, each opening the matching system setting), **self-check** (permissions, Shizuku, database; runs right away and the result can be copied), and **update checks** (at most once a day, with a notification).
 - Long-press the launcher icon for **Move now / Logs / Settings** shortcuts.
+
+On first launch the notification permission is explained and requested once. Gallery read access is requested only when a page with thumbnails is opened; without it thumbnails stay as placeholders. Battery optimization and auto-start no longer pop up — they live under Settings → Keep running.
 
 ## Scan & move timing
 

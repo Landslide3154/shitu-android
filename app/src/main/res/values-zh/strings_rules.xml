@@ -136,5 +136,13 @@
     <string name="rules_menu_sort_done">完成排序</string>
     <string name="rules_drag_sort">拖动排序</string>
     <string name="rules_unit_photos">张</string>
+    <string name="rules_overview_issues">异常 %1$d 条 · 点此只看异常</string>
+    <string name="rules_overview_issues_active">只看异常中 · 点此看全部</string>
+    <string name="rules_unmet_title">后台现在不搬</string>
+    <string name="rules_unmet_body">运行条件未满足：%1$s</string>
+    <string name="rules_card_last_scan">上次扫描：共 %1$d 项，命中 %2$d 项（完成 %3$d · 跳过 %4$d · 等写完 %5$d · 失败 %6$d · 留到下轮 %7$d）</string>
+    <string name="rules_card_scan_error">上次扫描出错：%1$s</string>
+    <string name="rules_menu_pause_all">全部暂停</string>
+    <string name="rules_menu_resume_all">全部继续</string>
 
 </resources>

@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.landslide.shitu.R
 import com.landslide.shitu.ui.design.AppCorner
 import com.landslide.shitu.ui.design.AppType
 import com.landslide.shitu.ui.design.ShituIcons
@@ -129,7 +131,7 @@ fun SearchField(
                     IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(36.dp)) {
                         Icon(
                             ShituIcons.Close,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.app_cd_clear_input),
                             tint = scheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )

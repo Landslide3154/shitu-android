@@ -63,6 +63,11 @@ class RuleRepository(private val db: AppDatabase) {
         lastFailed: Int,
         movedDelta: Int,
         failedDelta: Int,
+        scanned: Int,
+        eligible: Int,
+        waiting: Int,
+        skipped: Int,
+        scanError: String?,
         consecutiveFailures: Int,
         now: Long,
     ) = ruleDao.recordRunResult(
@@ -74,6 +79,11 @@ class RuleRepository(private val db: AppDatabase) {
         lastFailed = lastFailed,
         movedDelta = movedDelta,
         failedDelta = failedDelta,
+        scanned = scanned,
+        eligible = eligible,
+        waiting = waiting,
+        skipped = skipped,
+        scanError = scanError,
         consecutiveFailures = consecutiveFailures,
         now = now,
     )

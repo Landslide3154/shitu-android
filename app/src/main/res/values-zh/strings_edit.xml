@@ -115,4 +115,6 @@
     <string name="edit_preview_existing">其中 %1$d 张目标目录已有同名文件</string>
     <string name="edit_preview_save">保存</string>
     <string name="edit_preview_save_anyway">仍然保存</string>
+    <string name="edit_save">保存</string>
+    <string name="edit_preview_examples_title">目标文件名示例：</string>
 </resources>

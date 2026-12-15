@@ -43,12 +43,15 @@ fun FileThumbnail(
     path: String?,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
+    /** 变化时重新尝试解码（例如刚拿到相册权限后，让已经显示占位图的缩略图补上） */
+    refreshKey: Int = 0,
 ) {
     val imagePath = path?.takeIf(::isImagePath)
     // 缓存命中就在组合时同步取；未命中则放进 IO 线程按 inSampleSize 解码
     val bitmap by produceState<Bitmap?>(
         initialValue = imagePath?.let { ThumbnailCache.get(it) },
         key1 = imagePath,
+        key2 = refreshKey,
     ) {
         // key 变化（或从图片变成非图片）时先回到缓存里对应的那张，避免残留上一行
         val path = imagePath

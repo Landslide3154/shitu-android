@@ -136,5 +136,13 @@
     <string name="rules_menu_sort_done">Done sorting</string>
     <string name="rules_drag_sort">Drag to reorder</string>
     <string name="rules_unit_photos">photos</string>
+    <string name="rules_overview_issues">Issues: %1$d · show only these</string>
+    <string name="rules_overview_issues_active">Showing issues only · show all</string>
+    <string name="rules_unmet_title">Background moves are paused</string>
+    <string name="rules_unmet_body">Run condition not met: %1$s</string>
+    <string name="rules_card_last_scan">Last scan: %1$d items, %2$d matched (done %3$d · skipped %4$d · writing %5$d · failed %6$d · next round %7$d)</string>
+    <string name="rules_card_scan_error">Last scan error: %1$s</string>
+    <string name="rules_menu_pause_all">Pause all</string>
+    <string name="rules_menu_resume_all">Resume all</string>
 
 </resources>

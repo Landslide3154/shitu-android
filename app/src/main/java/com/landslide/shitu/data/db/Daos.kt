@@ -75,6 +75,8 @@ interface RuleDao {
             "pauseReason = CASE WHEN enabled = 1 THEN :reason ELSE pauseReason END, " +
             "lastRunAt = :lastRunAt, lastMoved = :lastMoved, lastFailed = :lastFailed, " +
             "totalMoved = totalMoved + :movedDelta, totalFailed = totalFailed + :failedDelta, " +
+            "lastScanned = :scanned, lastEligible = :eligible, lastWaiting = :waiting, " +
+            "lastSkipped = :skipped, lastScanError = :scanError, " +
             "consecutiveFailures = CASE WHEN enabled = 1 THEN :consecutiveFailures ELSE consecutiveFailures END, " +
             "updatedAt = :now WHERE id = :id",
     )
@@ -87,6 +89,11 @@ interface RuleDao {
         lastFailed: Int,
         movedDelta: Int,
         failedDelta: Int,
+        scanned: Int,
+        eligible: Int,
+        waiting: Int,
+        skipped: Int,
+        scanError: String?,
         consecutiveFailures: Int,
         now: Long,
     )

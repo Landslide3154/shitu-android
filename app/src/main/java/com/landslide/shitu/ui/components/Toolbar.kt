@@ -11,8 +11,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.landslide.shitu.R
 import com.landslide.shitu.ui.design.AppMetrics
 import com.landslide.shitu.ui.design.AppType
 import com.landslide.shitu.ui.design.ShituIcons
@@ -39,7 +41,7 @@ fun ShituToolbar(
         if (onBack != null) {
             ShituIconButton(
                 icon = ShituIcons.ChevronLeft,
-                contentDescription = "",
+                contentDescription = stringResource(R.string.app_cd_back),
                 onClick = onBack,
                 tint = MaterialTheme.colorScheme.onSurface,
             )

@@ -77,6 +77,8 @@ class RuleEngine(
 
     data class RunResult(
         val scanned: Int = 0,
+        /** 符合扩展名/大小/天数/不在目标目录这些条件的文件数（含还没过稳定期的） */
+        val eligible: Int = 0,
         val moved: Int = 0,
         val failed: Int = 0,
         val skipped: Int = 0,
@@ -252,6 +254,7 @@ class RuleEngine(
         lastState = if (loop) RuleState.PAUSED_LOOP else RuleState.IDLE
         return RunResult(
             scanned = scanned,
+            eligible = candidates.size + waiting,
             moved = moved,
             failed = failed,
             skipped = skipped,

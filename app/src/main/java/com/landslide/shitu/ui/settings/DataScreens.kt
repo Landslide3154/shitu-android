@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,15 +40,19 @@ import com.landslide.shitu.core.UpdateChecker
 import com.landslide.shitu.data.BackupIo
 import com.landslide.shitu.data.Settings
 import com.landslide.shitu.data.db.CopiedEntity
+import com.landslide.shitu.data.db.RuleEntity
+import com.landslide.shitu.ui.components.CommonChip
 import com.landslide.shitu.ui.components.CommonDialog
 import com.landslide.shitu.ui.components.FileThumbnail
 import com.landslide.shitu.ui.components.ListItem
 import com.landslide.shitu.ui.components.ListItemAction
 import com.landslide.shitu.ui.components.ListItemNext
+import com.landslide.shitu.ui.components.SearchField
 import com.landslide.shitu.ui.components.SelectionMark
 import com.landslide.shitu.ui.components.Section
 import com.landslide.shitu.ui.components.ShituButton
 import com.landslide.shitu.ui.components.ShituToolbar
+import com.landslide.shitu.ui.components.rememberThumbnailPermissionRefresh
 import com.landslide.shitu.ui.design.AppType
 import com.landslide.shitu.ui.design.ShituIcons
 import java.text.SimpleDateFormat
@@ -60,13 +67,30 @@ import kotlinx.coroutines.withContext
 fun CopyHistoryScreen(
     records: List<CopiedEntity>,
     total: Int,
+    rules: List<RuleEntity>,
     onClearSelected: (List<String>) -> Unit,
     onClearAll: () -> Unit,
     onBack: () -> Unit,
 ) {
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var askClearAll by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var ruleFilter by rememberSaveable { mutableStateOf<Long?>(null) }
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
+    val ruleNames = remember(rules) { rules.associate { it.id to it.name } }
+    val shown = records.filter { record ->
+        val ruleName = ruleNames[record.ruleId]
+        (ruleFilter == null || record.ruleId == ruleFilter) &&
+            (query.isBlank() ||
+                (record.dstPath ?: "").contains(query, ignoreCase = true) ||
+                (ruleName ?: "").contains(query, ignoreCase = true))
+    }
+    val filterRuleIds = remember(records, ruleFilter) {
+        (records.map { it.ruleId } + listOfNotNull(ruleFilter)).distinct()
+    }
+    val thumbVersion = rememberThumbnailPermissionRefresh(records.isNotEmpty())
+    // 换筛选条件后旧选中项可能看不见了，不能让它被“清除选中”悄悄带走
+    LaunchedEffect(query, ruleFilter) { selected = emptySet() }
     Column(Modifier.fillMaxSize()) {
         ShituToolbar(stringResource(R.string.set_section_copy_history), onBack = onBack)
         LazyColumn(
@@ -75,15 +99,73 @@ fun CopyHistoryScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                Text(
-                    stringResource(R.string.set_copy_history_summary, total),
-                    style = AppType.Footnote.style(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.set_copy_history_summary, total),
+                        style = AppType.Footnote.style(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SearchField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = stringResource(R.string.set_copy_search_hint),
+                    )
+                    if (filterRuleIds.isNotEmpty()) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CommonChip(
+                                text = stringResource(R.string.set_copy_all_rules),
+                                selected = ruleFilter == null,
+                                onClick = { ruleFilter = null },
+                            )
+                            filterRuleIds.forEach { ruleId ->
+                                CommonChip(
+                                    text = ruleNames[ruleId]
+                                        ?: stringResource(R.string.set_copy_rule_deleted),
+                                    selected = ruleFilter == ruleId,
+                                    onClick = {
+                                        ruleFilter = if (ruleFilter == ruleId) null else ruleId
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (query.isNotBlank() || ruleFilter != null) {
+                        Text(
+                            stringResource(R.string.set_copy_history_showing, shown.size),
+                            style = AppType.Footnote.style(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
-            items(records, key = { it.fingerprint }) { record ->
+            if (records.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(R.string.set_copy_history_empty),
+                        style = AppType.Subheadline.style(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                }
+            } else if (shown.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(R.string.set_copy_no_match),
+                        style = AppType.Subheadline.style(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                }
+            }
+            items(shown, key = { it.fingerprint }) { record ->
                 val checked = record.fingerprint in selected
+                val ruleName = ruleNames[record.ruleId]
+                    ?: stringResource(R.string.set_copy_rule_deleted)
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -94,7 +176,7 @@ fun CopyHistoryScreen(
                         selected = checked,
                         modifier = Modifier.padding(end = 12.dp),
                     )
-                    FileThumbnail(path = record.dstPath)
+                    FileThumbnail(path = record.dstPath, refreshKey = thumbVersion)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -104,7 +186,11 @@ fun CopyHistoryScreen(
                             maxLines = 2,
                         )
                         Text(
-                            fmt.format(Date(record.firstSeenAt)),
+                            stringResource(
+                                R.string.set_copy_row_meta,
+                                fmt.format(Date(record.firstSeenAt)),
+                                ruleName,
+                            ),
                             style = AppType.Caption1.style(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

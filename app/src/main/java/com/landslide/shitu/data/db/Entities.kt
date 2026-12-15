@@ -35,6 +35,15 @@ data class RuleEntity(
     val lastRunAt: Long? = null,
     val lastMoved: Int = 0,
     val lastFailed: Int = 0,
+    /** 最近一次扫描看到的条目数（含目录、非图片、不符合条件的文件） */
+    @ColumnInfo(defaultValue = "0") val lastScanned: Int = 0,
+    /** 最近一次扫描里符合扩展名/大小/天数等条件的文件数（含还没过稳定期的） */
+    @ColumnInfo(defaultValue = "0") val lastEligible: Int = 0,
+    /** 最近一次扫描里还在写入、这轮没搬的文件数 */
+    @ColumnInfo(defaultValue = "0") val lastWaiting: Int = 0,
+    /** 最近一次扫描里因为已复制过/目标已有同样内容而跳过的数量 */
+    @ColumnInfo(defaultValue = "0") val lastSkipped: Int = 0,
+    val lastScanError: String? = null,
     val totalMoved: Long = 0,
     val totalFailed: Long = 0,
     val consecutiveFailures: Int = 0,

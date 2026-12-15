@@ -1,8 +1,16 @@
 package com.landslide.shitu.ui.settings
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.landslide.shitu.R
@@ -48,6 +57,7 @@ import com.landslide.shitu.data.SettingsStore
 import com.landslide.shitu.local.StorageAccess
 import com.landslide.shitu.service.Notifier
 import com.landslide.shitu.shizuku.ShizukuState
+import com.landslide.shitu.ui.OnboardingPrefs
 import com.landslide.shitu.ui.components.CommonDialog
 import com.landslide.shitu.ui.components.ListItem
 import com.landslide.shitu.ui.components.ListItemInput
@@ -279,7 +289,11 @@ private fun ConditionRow(
                 modifier = Modifier.size(32.dp),
                 contentPadding = PaddingValues(0.dp),
             ) {
-                Icon(ShituIcons.ChevronUp, null, modifier = Modifier.size(18.dp))
+                Icon(
+                    ShituIcons.ChevronUp,
+                    contentDescription = stringResource(R.string.rules_move_up),
+                    modifier = Modifier.size(18.dp),
+                )
             }
             TextButton(
                 onClick = onDown,
@@ -287,7 +301,11 @@ private fun ConditionRow(
                 modifier = Modifier.size(32.dp),
                 contentPadding = PaddingValues(0.dp),
             ) {
-                Icon(ShituIcons.ChevronDown, null, modifier = Modifier.size(18.dp))
+                Icon(
+                    ShituIcons.ChevronDown,
+                    contentDescription = stringResource(R.string.rules_move_down),
+                    modifier = Modifier.size(18.dp),
+                )
             }
             ShituSwitch(checked = checked, onCheckedChange = onCheckedChange)
         }
@@ -543,6 +561,159 @@ private fun lastCheckText(s: Settings): String {
         stringResource(R.string.set_no_self_check)
     } else {
         stringResource(R.string.set_summary_last_check, formatted)
+    }
+}
+
+/** 「让它在后台活着」：自启动、省电 / 电池优化、通知三项，点每条去对应系统设置。 */
+@Composable
+fun KeepAliveSettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    fun batteryOkNow(): Boolean = runCatching {
+        context.getSystemService(PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }.getOrDefault(false)
+
+    fun notifyOkNow(): Boolean = runCatching {
+        context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+    }.getOrDefault(false)
+
+    var batteryOk by remember { mutableStateOf(batteryOkNow()) }
+    var notifyOk by remember { mutableStateOf(notifyOkNow()) }
+    val notifyPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.POST_NOTIFICATIONS
+    } else {
+        null
+    }
+    val notifyLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { notifyOk = notifyOkNow() }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                batteryOk = batteryOkNow()
+                notifyOk = notifyOkNow()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    SettingsPage(stringResource(R.string.set_section_keep_alive), onBack) {
+        item {
+            Text(
+                stringResource(R.string.app_battery_text),
+                style = AppType.Footnote.style(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        item {
+            Section {
+                ListItem(
+                    title = stringResource(R.string.set_keep_alive_autostart),
+                    subtitle = stringResource(R.string.set_keep_alive_autostart_desc),
+                    trailing = {
+                        ShituButton(
+                            text = stringResource(R.string.set_keep_alive_app_details),
+                            primary = false,
+                            onClick = { openAppDetails(context) },
+                        )
+                    },
+                )
+                ListItem(
+                    title = stringResource(R.string.set_keep_alive_battery),
+                    subtitle = stringResource(
+                        if (batteryOk) R.string.set_keep_alive_battery_ok
+                        else R.string.set_keep_alive_battery_todo,
+                    ),
+                    trailing = {
+                        ShituButton(
+                            text = stringResource(
+                                if (batteryOk) R.string.set_keep_alive_app_details
+                                else R.string.set_keep_alive_join_battery,
+                            ),
+                            primary = false,
+                            onClick = {
+                                if (batteryOk) openAppDetails(context) else requestBatteryWhitelist(context)
+                            },
+                        )
+                    },
+                )
+                ListItem(
+                    title = stringResource(R.string.set_keep_alive_notify),
+                    subtitle = stringResource(
+                        if (notifyOk) R.string.set_keep_alive_notify_ok
+                        else R.string.set_keep_alive_notify_todo,
+                    ),
+                    trailing = {
+                        ShituButton(
+                            text = stringResource(
+                                if (notifyOk) R.string.set_keep_alive_notify_settings
+                                else R.string.set_keep_alive_allow_notify,
+                            ),
+                            primary = !notifyOk,
+                            onClick = {
+                                if (!notifyOk && notifyPermission != null &&
+                                    ContextCompat.checkSelfPermission(context, notifyPermission) !=
+                                    PackageManager.PERMISSION_GRANTED &&
+                                    !OnboardingPrefs.notifyAsked(context)
+                                ) {
+                                    OnboardingPrefs.markNotifyAsked(context)
+                                    notifyLauncher.launch(notifyPermission)
+                                } else {
+                                    OnboardingPrefs.markNotifyAsked(context)
+                                    openNotificationSettings(context)
+                                }
+                            },
+                        )
+                    },
+                    divider = false,
+                )
+            }
+        }
+        item {
+            Text(
+                stringResource(R.string.set_keep_alive_tip),
+                style = AppType.Footnote.style(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+    }
+}
+
+private fun openAppDetails(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(
+                AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+@Suppress("BatteryLife")
+private fun requestBatteryWhitelist(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(
+                AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+private fun openNotificationSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
     }
 }
 

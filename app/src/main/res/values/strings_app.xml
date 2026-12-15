@@ -102,4 +102,17 @@
     <string name="app_dir_pick">Use this folder</string>
     <string name="app_dir_empty">No subfolders here</string>
     <string name="app_cancel">Cancel</string>
+
+    <!-- Accessibility descriptions -->
+    <string name="app_cd_back">Back</string>
+    <string name="app_cd_search">Search</string>
+    <string name="app_cd_more">More</string>
+    <string name="app_cd_add">New rule</string>
+    <string name="app_cd_clear_input">Clear input</string>
+
+    <!-- Notification permission explanation (asked once) -->
+    <string name="app_notify_perm_title">Turn on notifications</string>
+    <string name="app_notify_perm_text">The ongoing notification shows how many photos were moved and when it last ran; it also alerts you when a rule pauses or no channel is available. Turning it off does not affect moving in the background.</string>
+    <string name="app_notify_perm_allow">Turn on</string>
+    <string name="app_notify_perm_later">Not now</string>
 </resources>

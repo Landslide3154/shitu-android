@@ -166,6 +166,8 @@ fun RuleEditScreen(
     val fieldRuleName = stringResource(R.string.edit_label_name)
     val fieldSrc = stringResource(R.string.edit_field_src)
     val fieldDst = stringResource(R.string.edit_field_dst)
+    // 新规则保存后默认启用，写“保存并开始搬运”；老规则改的是配置，不偷偷改开关
+    val saveLabel = stringResource(if (isNew) R.string.edit_save_and_start else R.string.edit_save)
 
     LaunchedEffect(rule) {
         onDraftChange(rule)
@@ -246,7 +248,7 @@ fun RuleEditScreen(
             TextButton(
                 onClick = { onSaveClick() },
                 enabled = !previewing,
-            ) { Text(stringResource(R.string.edit_save_and_start)) }
+            ) { Text(saveLabel) }
         }
         Column(
             Modifier
@@ -544,7 +546,7 @@ fun RuleEditScreen(
             Button(
                 onClick = { onSaveClick() },
                 enabled = !previewing,
-            ) { Text(stringResource(R.string.edit_save_and_start)) }
+            ) { Text(saveLabel) }
         }
         }
     }
@@ -637,6 +639,21 @@ fun RuleEditScreen(
                                 p.existingTarget,
                             ) + limited,
                         )
+                    }
+                    if (previewError == null && p.examples.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.edit_preview_examples_title),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        p.examples.forEach { example ->
+                            Text(
+                                example,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             },

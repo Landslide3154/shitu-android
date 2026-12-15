@@ -1,11 +1,8 @@
 package com.landslide.shitu
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -55,8 +52,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // 让状态栏/导航栏图标跟随主题（浅色主题用深色图标，深色主题用浅色图标）
         enableEdgeToEdge()
-        requestNotificationPermission()
-        requestMediaPermission()
         WatchService.start(this)
         val app = application as ShituApp
         showUpdate.value = intent?.getBooleanExtra(EXTRA_SHOW_UPDATE, false) == true
@@ -127,23 +122,4 @@ class MainActivity : ComponentActivity() {
         if (tab in 0..2) startTab.value = tab
     }
 
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
-        }
-    }
-
-    /** 日志缩略图要读相册里的图；拿不到就显示占位图，不影响搬运。 */
-    private fun requestMediaPermission() {
-        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_IMAGES
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-        if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(perm), 1002)
-        }
-    }
 }

@@ -1,14 +1,17 @@
 package com.landslide.shitu.ui
 
 import android.animation.ValueAnimator
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.PowerManager
-import android.provider.Settings as AndroidSettings
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -72,6 +75,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.landslide.shitu.R
 import com.landslide.shitu.ShituApp
@@ -135,7 +139,12 @@ fun ShituRoot(
     var channel by remember { mutableStateOf(app.channel()) }
     var health by remember { mutableStateOf<List<HealthChecker.Item>?>(null) }
     var checking by remember { mutableStateOf(false) }
-    var askBattery by remember { mutableStateOf(false) }
+    /** 后台当前被哪些运行条件挡住（给规则页“为什么没搬”提示用） */
+    var unmet by remember { mutableStateOf<List<String>>(emptyList()) }
+    var askNotify by remember { mutableStateOf(false) }
+    val notifyPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* 授权结果在系统设置里能看，后台保活页也会实时显示 */ }
     /** 通知点进来后，等设置页真正显示出来再触发一次「检查更新」 */
     var pendingUpdateCheck by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -233,7 +242,14 @@ fun ShituRoot(
 
     LaunchedEffect(Unit) {
         refresh()
-        askBattery = !isIgnoringBattery(context)
+        // 通知权限等到首次启动常驻服务后再问，并且先解释用途；一回只问一次
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED &&
+            !OnboardingPrefs.notifyAsked(context)
+        ) {
+            askNotify = true
+        }
     }
     // 点「有新版本」通知进来：切到设置页，并让设置页自动打开更新弹窗（只消费一次）
     LaunchedEffect(autoOpenUpdate) {
@@ -254,6 +270,7 @@ fun ShituRoot(
             delay(3_000)
             state = app.bridge.state()
             channel = app.channel()
+            unmet = runCatching { app.unmetConditions(settings) }.getOrDefault(emptyList())
         }
     }
     // 后台自己搬完东西之后，列表和日志要能自己刷新，不能一直显示旧的。
@@ -453,6 +470,11 @@ fun ShituRoot(
                                     lastRunAt = null,
                                     lastMoved = 0,
                                     lastFailed = 0,
+                                    lastScanned = 0,
+                                    lastEligible = 0,
+                                    lastWaiting = 0,
+                                    lastSkipped = 0,
+                                    lastScanError = null,
                                     totalMoved = 0,
                                     totalFailed = 0,
                                     consecutiveFailures = 0,
@@ -554,6 +576,7 @@ fun ShituRoot(
                             )
                         }
                     },
+                    unmet = unmet,
                 )
 
                 1 -> LogScreen(
@@ -583,6 +606,7 @@ fun ShituRoot(
                     copiedCount = copiedCount,
                     copiedItems = copiedItems,
                     rulesCount = rules.size,
+                    rules = rules,
                     onSelfCheck = { selfCheck() },
                     onRefresh = { scope.launch { refresh() } },
                     onSnackbar = { message -> scope.launch { snackbar.showSnackbar(message) } },
@@ -741,21 +765,28 @@ fun ShituRoot(
         )
     }
 
-    if (askBattery) {
+    if (askNotify) {
         AlertDialog(
-            onDismissRequest = { askBattery = false },
-            title = { Text(stringResource(R.string.app_battery_title)) },
+            onDismissRequest = {
+                OnboardingPrefs.markNotifyAsked(context)
+                askNotify = false
+            },
+            title = { Text(stringResource(R.string.app_notify_perm_title)) },
             text = {
-                Text(stringResource(R.string.app_battery_text))
+                Text(stringResource(R.string.app_notify_perm_text))
             },
             confirmButton = {
                 TextButton(onClick = {
-                    askBattery = false
-                    requestIgnoreBattery(context)
-                }) { Text(stringResource(R.string.app_go_to_settings)) }
+                    OnboardingPrefs.markNotifyAsked(context)
+                    askNotify = false
+                    notifyPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }) { Text(stringResource(R.string.app_notify_perm_allow)) }
             },
             dismissButton = {
-                TextButton(onClick = { askBattery = false }) { Text(stringResource(R.string.app_later)) }
+                TextButton(onClick = {
+                    OnboardingPrefs.markNotifyAsked(context)
+                    askNotify = false
+                }) { Text(stringResource(R.string.app_notify_perm_later)) }
             },
         )
     }
@@ -773,19 +804,4 @@ private fun renderReport(context: Context, report: List<HealthChecker.Item>): St
 private fun copyToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(ClipboardManager::class.java) ?: return
     cm.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.app_clip_label), text))
-}
-
-private fun isIgnoringBattery(context: Context): Boolean {
-    val pm = context.getSystemService(PowerManager::class.java) ?: return true
-    return pm.isIgnoringBatteryOptimizations(context.packageName)
-}
-
-@Suppress("BatteryLife")
-private fun requestIgnoreBattery(context: Context) {
-    runCatching {
-        context.startActivity(
-            Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                .setData(Uri.parse("package:${context.packageName}")),
-        )
-    }
 }

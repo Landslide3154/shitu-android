@@ -134,7 +134,8 @@ private fun SidebarItem(
         }
         Icon(
             destination.icon,
-            contentDescription = null,
+            // 折叠时没有文字标签，图标要自己报出目的地
+            contentDescription = if (expanded) null else label,
             tint = if (selected) scheme.primary else scheme.onSurfaceVariant,
             modifier = Modifier.size(AppMetrics.SidebarIcon),
         )

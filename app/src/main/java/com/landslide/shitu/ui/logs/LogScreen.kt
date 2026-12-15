@@ -61,6 +61,7 @@ import com.landslide.shitu.ui.design.floatingColor
 import com.landslide.shitu.ui.design.squircle
 import com.landslide.shitu.ui.design.success
 import com.landslide.shitu.ui.design.destructive
+import com.landslide.shitu.ui.components.rememberThumbnailPermissionRefresh
 import com.landslide.shitu.ui.status.logTone
 import com.landslide.shitu.ui.theme.Tone
 import com.landslide.shitu.ui.theme.color
@@ -91,6 +92,8 @@ fun LogScreen(
     var detail by remember { mutableStateOf<LogEntity?>(null) }
     var paused by remember { mutableStateOf(false) }
     var frozen by remember { mutableStateOf<List<LogEntity>?>(null) }
+    // 相册权限只给缩略图用：等日志页真有记录时再问一次，不给就继续显示占位图
+    val mediaVersion = rememberThumbnailPermissionRefresh(logs.isNotEmpty())
     val ruleName = rules.firstOrNull { it.id == ruleFilter }?.name
     val activeFilters = (if (resultFilter != null) 1 else 0) + (if (ruleFilter != null) 1 else 0)
 
@@ -128,10 +131,18 @@ fun LogScreen(
                 )
             }
             IconButton(onClick = onExport) {
-                Icon(ShituIcons.Download, null, modifier = Modifier.size(24.dp))
+                Icon(
+                    ShituIcons.Download,
+                    contentDescription = stringResource(R.string.logs_export),
+                    modifier = Modifier.size(24.dp),
+                )
             }
             IconButton(onClick = { askClear = true }, enabled = logs.isNotEmpty()) {
-                Icon(ShituIcons.Trash, null, modifier = Modifier.size(24.dp))
+                Icon(
+                    ShituIcons.Trash,
+                    contentDescription = stringResource(R.string.logs_clear),
+                    modifier = Modifier.size(24.dp),
+                )
             }
         }
         Text(
@@ -184,6 +195,7 @@ fun LogScreen(
                     LogCard(
                         log = log,
                         onClick = { detail = log },
+                        thumbKey = mediaVersion,
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -253,7 +265,7 @@ fun LogScreen(
         AppSheet(onDismiss = { detail = null }, title = stringResource(R.string.logs_detail_title)) {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    FileThumbnail(path = log.dstPath ?: log.srcPath)
+                    FileThumbnail(path = log.dstPath ?: log.srcPath, refreshKey = mediaVersion)
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
@@ -303,7 +315,12 @@ private fun DetailLine(label: String, value: String) {
 }
 
 @Composable
-private fun LogCard(log: LogEntity, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun LogCard(
+    log: LogEntity,
+    onClick: () -> Unit,
+    thumbKey: Int,
+    modifier: Modifier = Modifier,
+) {
     val scheme = MaterialTheme.colorScheme
     val tone = logTone(log.result)
     val density = LocalDensity.current
@@ -325,7 +342,7 @@ private fun LogCard(log: LogEntity, onClick: () -> Unit, modifier: Modifier = Mo
         color = SurfaceLevel.CARD.colorOf(scheme),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-            FileThumbnail(path = log.dstPath ?: log.srcPath)
+            FileThumbnail(path = log.dstPath ?: log.srcPath, refreshKey = thumbKey)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

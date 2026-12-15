@@ -206,4 +206,39 @@
     <string name="set_test_notification_title">Shitu test notification</string>
     <string name="set_test_notification_body">If you see this, notifications are working.</string>
     <string name="set_text_scale_value">%1$d sp</string>
+
+    <!-- Keep running guide -->
+    <string name="set_section_keep_alive">Keep running</string>
+    <string name="set_keep_alive_summary">3 checks</string>
+    <string name="set_keep_alive_autostart">Auto-start</string>
+    <string name="set_keep_alive_autostart_desc">On HyperOS / MIUI, allow auto-start in App info; skip this on systems without it.</string>
+    <string name="set_keep_alive_battery">Battery optimization / power policy</string>
+    <string name="set_keep_alive_battery_ok">On the battery optimization allowlist; also check that the power policy is unrestricted.</string>
+    <string name="set_keep_alive_battery_todo">Not on the battery optimization allowlist; the system may freeze Shitu while locked.</string>
+    <string name="set_keep_alive_notify">Notifications</string>
+    <string name="set_keep_alive_notify_ok">On; you will see move and pause alerts.</string>
+    <string name="set_keep_alive_notify_todo">Off; move and pause alerts are hidden.</string>
+    <string name="set_keep_alive_app_details">App info</string>
+    <string name="set_keep_alive_join_battery">Allow</string>
+    <string name="set_keep_alive_allow_notify">Turn on</string>
+    <string name="set_keep_alive_notify_settings">Notification settings</string>
+    <string name="set_keep_alive_tip">Also lock Shitu in the recent tasks screen so it is not cleared.</string>
+
+    <!-- Copy history search and filter -->
+    <string name="set_copy_search_hint">Search path or rule name</string>
+    <string name="set_copy_all_rules">All rules</string>
+    <string name="set_copy_rule_deleted">Deleted rule</string>
+    <string name="set_copy_no_match">No matching records</string>
+    <string name="set_copy_history_showing">Showing %1$d</string>
+    <string name="set_copy_row_meta">%1$s · %2$s</string>
+
+    <!-- Color swatch accessibility labels -->
+    <string name="set_color_blue">Blue</string>
+    <string name="set_color_magenta">Magenta</string>
+    <string name="set_color_pink">Pink</string>
+    <string name="set_color_red">Red</string>
+    <string name="set_color_orange">Orange</string>
+    <string name="set_color_yellow">Yellow</string>
+    <string name="set_color_green">Green</string>
+    <string name="set_color_gray">Gray</string>
 </resources>
